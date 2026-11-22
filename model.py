@@ -67,7 +67,7 @@ class FeedForwardNetwork(nn.Module):
         # (batch, seq_len, d_model) -> (batch, seq_len, d_ff) -> (batch, seq_len, d_model)
         return self.linear_2(self.dropout(torch.relu(self.linear_1(x))))
 
-# 3.2.2 Model Architecture
+# 3.2 Model Architecture
 class MultiHeadAttention(nn.Module):
     def __init__(self, d_model: int, h: int, dropout: float) -> None:
         super().__init__()
@@ -119,6 +119,7 @@ class ResidualConnection(nn.Module):
     def forward(self, x, sublayer):
         return x + self.dropout(sublayer(self.norm(x)))
 
+# 3.1 Model Architecture
 class EncoderBlock(nn.Module):
     def __init__(self, self_attention_block: MultiHeadAttention, ffn_block: FeedForwardNetwork, dropout: float) -> None:
         self.self_attention_block = self_attention_block
@@ -129,6 +130,7 @@ class EncoderBlock(nn.Module):
         x = self.residual_connections[1](x, self.ffn_block)
         return x
 
+# 3.1 Model Architecture
 class EncoderStack(nn.Module):
     def __init__(self, layers: nn.ModuleList) -> None:
         super().__init__()
@@ -139,6 +141,7 @@ class EncoderStack(nn.Module):
             x = layer(x, enc_mask)
         return self.norm(x)
 
+# 3.1 Model Architecture
 class DecoderBlock(nn.Module):
     def __init__(self, self_attention_block: MultiHeadAttention, cross_attention_block: MultiHeadAttention, ffn_block: FeedForwardNetwork, dropout: float) -> None:
         self.self_attention_block = self_attention_block
@@ -155,6 +158,7 @@ class DecoderBlock(nn.Module):
         x = self.residual_connections[2](x, self.ffn_block)
         return x
 
+# 3.1 Model Architecture
 class DecoderStack(nn.Module):
     def __init__(self, layers: nn.ModuleList) -> None:
         super().__init__()
