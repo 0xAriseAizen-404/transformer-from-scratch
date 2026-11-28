@@ -180,3 +180,66 @@ class ProjectionLayer(nn.Module):
         return torch.log_softmax(self.projection(x), dim=-1)
 
 ### Transformer
+class Transformer(nn.Module):
+    def __init__(self, encoder: EncoderStack, decoder: DecoderStack, enc_embed: InputEmbeddings, dec_embed: InputEmbeddings, enc_pos: PositionalEncoding, dec_pos: PositionalEncoding, projection_layer: ProjectionLayer):
+        super().__init__()
+        self.encoder = encoder
+        self.decoder = decoder
+        self.enc_embed = enc_embed
+        self.dec_embed = dec_embed
+        self.enc_pos = enc_pos
+        self.dec_pos = dec_pos
+        self.projection_layer = projection_layer
+    def encode_starter(self, enc, enc_mask):
+        enc = self.enc_embed(enc)
+        enc = self.enc_pos(enc)
+        return self.encoder(enc, enc_mask)
+    def decode_starter(self, encoder_output, enc_mask, dec, dec_mask):
+        dec = self.dec_embed(dec)
+        dec = self.dec_pos(dec)
+        return self.decoder(encoder_output, enc_mask, dec, dec_mask)
+    def project(self, x):
+        return self.projection_layer(x)
+
+def build_transformer(enc_vocab_size: int, dec_vocab_size: int, enc_seq_len: int, dec_seq_len: int, d_model: int = 512, n_layers: int = 6, h: int = 8, dropout: float = 0.1, d_ff: int = 2048):
+    # Creating Embedding Layers
+    enc_embed = InputEmbeddings(d_model, enc_vocab_size)
+    dec_embed = InputEmbeddings(d_model, dec_vocab_size)
+
+    # Creating Positional Embeddings
+    enc_pos = PositionalEncoding(d_model, enc_seq_len, dropout)
+    dec_pos = PositionalEncoding(d_model, dec_seq_len, dropout)
+
+    # Creating Encoder Blocks
+    encoder_blocks = []
+    for _ in range(n_layers):
+        encoder_self_attention_block = MultiHeadAttention(d_model, h, dropout)
+        feed_forward_block = FeedForwardNetwork(d_model, d_ff, dropout)
+        encoder_block = EncoderBlock(encoder_self_attention_block, feed_forward_block, dropout)
+        encoder_blocks.append(encoder_block)
+    
+    # Creating Decoder Blocks
+    decoder_blocks = []
+    for _ in range(n_layers):
+        decoder_self_attention_block = MultiHeadAttention(d_model, h, dropout)
+        decoder_cross_attention_block = MultiHeadAttention(d_model, h, dropout)
+        feed_forward_block = FeedForwardNetwork(d_model, d_ff, dropout)
+        decoder_block = DecoderBlock(decoder_self_attention_block, decoder_cross_attention_block, feed_forward_block, dropout)
+        decoder_blocks.append(decoder_block)
+
+    # Creating the Encoder and Decoder Stacks
+    encoder = EncoderStack(nn.ModuleList(encoder_blocks))
+    decoder = DecoderStack(nn.ModuleLsit(decoder_blocks))
+
+    # Creating the Projection Layer
+    projection_layer = ProjectionLayer(d_model, dec_vocab_size)
+
+    # Creating the Transformer
+    transformer = Transformer(encoder, decoder, enc_embed, dec_embed, enc_pos, dec_pos, projection_layer)
+
+    # Initializing the parameters
+    for p in transformer.parameters():
+        if p.dim() > 1:
+            nn.init.xavier_uniform_(p)
+
+    return transformer
