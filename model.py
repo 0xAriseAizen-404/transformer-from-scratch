@@ -178,8 +178,8 @@ class ProjectionLayer(nn.Module):
         self.projection = nn.Linear(d_model, vocab_size)
     def forward(self, x):
         # (batch, seq_len, d_model) --> (batch, seq_len, vocab_size)
-        # Log_Softmax for numerical stability
-        return torch.log_softmax(self.projection(x), dim=-1)
+        # Log_Softmax for numerical stability -> This can be taken care in CrossEntropyLoss in Training Loop
+        return self.projection(x)
 
 ### Transformer
 class Transformer(nn.Module):

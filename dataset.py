@@ -3,7 +3,7 @@ import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 
 
-def casual_mask(size):
+def causal_mask(size):
     # A Word should only watch the previous words, not the words that comes after it, like when we do Q @ K.T, we get (seq_len, seq_len) projection matrix, here only the lower diagonal values are needed, meaning the projections of the word with previous words are only the values we need to consider.
     # That's why, we want all the values in Upper Traingle to be MASKED OUT.
     # [1 1 1]
@@ -27,6 +27,7 @@ def casual_mask(size):
 # - How much padding is needed.
 # - How to construct attention masks.
 # - How to create the decoder input and target label.
+
 class BilingualDataset(Dataset):
     def __init__(self, dataset, tokenizer_src, tokenizer_tgt, lang_src, lang_tgt, seq_len):
         self.dataset = dataset
