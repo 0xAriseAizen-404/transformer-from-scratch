@@ -48,7 +48,7 @@ class BilingualDataset(Dataset):
     def __len__(self):
         return len(self.dataset)
 
-    def __getitem__(self, index: Any) -> Any:
+    def __getitem__(self, index: any) -> any:
         src_tgt_pair = self.dataset[index]
         src_text = src_tgt_pair['translation'][self.lang_src]
         tgt_text = src_tgt_pair['translation'][self.lang_tgt]
@@ -67,21 +67,21 @@ class BilingualDataset(Dataset):
 
         # SOS + SourceTokens + EOS + Padding
         encoder_input = torch.cat([
-            self.src_sos, 
-            enc_input_tokens, 
-            self.src_eos, 
+            torch.tensor([self.src_sos], dtype=torch.int64),
+            enc_input_tokens,
+            torch.tensor([self.src_eos], dtype=torch.int64),
             torch.full((enc_pads,), self.src_pad, dtype=torch.int64)
         ])
         # SOS + TargetTokens + Padding
         decoder_input = torch.cat([
-            self.tgt_sos, 
-            dec_input_tokens, 
+            torch.tensor([self.tgt_sos], dtype=torch.int64),
+            dec_input_tokens,
             torch.full((dec_pads,), self.tgt_pad, dtype=torch.int64)
         ])
         # TargetTokens + EOS + Padding
         label = torch.cat([
-            dec_input_tokens, 
-            self.tgt_eos, 
+            dec_input_tokens,
+            torch.tensor([self.tgt_eos], dtype=torch.int64),
             torch.full((dec_pads,), self.tgt_pad, dtype=torch.int64)
         ])
 
@@ -93,7 +93,7 @@ class BilingualDataset(Dataset):
             "encoder_input": encoder_input, # (seq_len)
             "decoder_input": decoder_input, # (seq_len)
             "encoder_mask": (encoder_input != self.src_pad).unsqueeze(0).unsqueeze(0).int(), # (1, 1, seq_len)
-            "decoder_mask": (decoder_input != self.tgt_pad).unsqueeze(0).unsqueeze(0).int() & casual_mask(decoder_input.size(0)), # (1, seq_len) & (1, seq_len, seq_len)
+            "decoder_mask": (decoder_input != self.tgt_pad).unsqueeze(0).unsqueeze(0).int() & causal_mask(decoder_input.size(0)), # (1, seq_len) & (1, seq_len, seq_len)
             "label": label,
             "src_text": src_text,
             "tgt_text": tgt_text,

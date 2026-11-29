@@ -21,9 +21,9 @@ class PositionalEncoding(nn.Module):
         self.seq_len = seq_len
         self.dropout = nn.Dropout(dropout)
         # Creating a matrix of shape (seq_len, d_model)
-        pos_enc = torch.zeroes(seq_len, d_model)
+        pos_enc = torch.zeros(seq_len, d_model)
         # Creating a vector for indexes for sequence -> (seq_len, 1)
-        positions = torch.arange(0, seq_len, dtype=torch.float).unsequeeze(1)
+        positions = torch.arange(0, seq_len, dtype=torch.float).unsqueeze(1)
         # even_indices = sin(pos / 10000^(2i/d_model))
         # odd_indices = cos(pos / 10000^(2i/d_dmoel))
         # pos / 10000^(2i/d_model) = pos * 10000^-(2i/d_model)
@@ -34,12 +34,12 @@ class PositionalEncoding(nn.Module):
         # By Broadcasting Rule, (seq_len, 256) == (seq_len, 1) * (1, 256) == (seq_len, 256)
         pos_enc[:, 0::2] = torch.sin(positions * div_term_2i)
         pos_enc[:, 1::2] = torch.cos(positions * div_term_2i)
-        pos_enc = pos_enc.unsequeeze(0) # (1, seq_len, d_model), to broadcast the batches of X-(32, x, y)
+        pos_enc = pos_enc.unsqueeze(0) # (1, seq_len, d_model), to broadcast the batches of X-(32, x, y)
         # To have a tensor inside a module, not as a learning parameter but you want it to be saved when you save the file, you should register it as a buffer.
         self.register_buffer('pos_enc', pos_enc)
     
     def forward(self, x):
-        x = x + (self.pos_enc[:, :x.shape[1], :]).requires_grad(False)
+        x = x + self.pos_enc[:, :x.shape[1], :]
         return self.dropout(x)
 
 class LayerNormalization(nn.Module):
@@ -52,7 +52,7 @@ class LayerNormalization(nn.Module):
     def forward(self, x):
         mean = torch.mean(x, dim=-1, keepdim=True)
         var = torch.var(x, dim=-1, keepdim=True, correction=0)
-        return self.alpha(x - mean) / torch.sqrt(var + self.eps) + self.bias
+        return self.alpha * (x - mean) / torch.sqrt(var + self.eps) + self.bias
 
 # 3.3 Model Architecture
 class FeedForwardNetwork(nn.Module):

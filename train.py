@@ -70,7 +70,7 @@ def greedy_decoding(model, source, source_mask, tokenizer_tgt, max_len, device):
     sos_idx = tokenizer_tgt.token_to_id('<SOS>')
     eos_idx = tokenizer_tgt.token_to_id('<EOS>')
     # PreCompute the encoder output and reuse it for every token we get from decoder
-    encoder_output = model.encode(source, source_mask)
+    encoder_output = model.encode_starter(source, source_mask)
     # Initialize the decoder input with SOS Token
     decoder_input = torch.empty(1, 1, dtype=source.dtype, device=device).fill_(sos_idx)
 
@@ -78,7 +78,7 @@ def greedy_decoding(model, source, source_mask, tokenizer_tgt, max_len, device):
         # Building Mask for the Target (Decoder Input)
         decoder_mask = causal_mask(decoder_input.size(1)).to(device)
         # Calculate Output of the decoder
-        out = model.decode(encoder_output, source_mask, decoder_input, decoder_mask)
+        out = model.decode_starter(encoder_output, source_mask, decoder_input, decoder_mask)
         # Get the next token
         probs = model.project(out[:, -1])
         # Select the max probability (greedy search)
@@ -166,8 +166,8 @@ def train_model(config):
             encoder_mask = batch["encoder_mask"].to(device) # (B, 1, 1, seq_len)
             decoder_mask = batch["decoder_mask"].to(device) # (B, 1, seq_len, seq_len)
 
-            encoder_output = model.encode(encoder_input, encoder_mask) # (B, seq_len, d_model)
-            decoder_output = model.decode(encoder_output, encoder_mask, decoder_input, decoder_mask) # (B, seq_len, d_model)
+            encoder_output = model.encode_starter(encoder_input, encoder_mask) # (B, seq_len, d_model)
+            decoder_output = model.decode_starter(encoder_output, encoder_mask, decoder_input, decoder_mask) # (B, seq_len, d_model)
             proj_output = model.project(decoder_output) # (B, seq_len, tgt_vocab_size)
 
             label = batch["label"].to(device) # (B, seq_len)
