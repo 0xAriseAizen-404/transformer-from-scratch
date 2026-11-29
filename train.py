@@ -44,13 +44,13 @@ def get_dataset(config):
     train_ds = BilingualDataset(train_ds_raw, tokenizer_src, tokenizer_tgt, config['lang_src'], config['lang_tgt'], config['seq_len'])
     val_ds = BilingualDataset(val_ds_raw, tokenizer_src, tokenizer_tgt, config['lang_src'], config['lang_tgt'], config['seq_len'])
 
-    src_max_len, tgt_max_len = 0, 0
-    for item in ds_raw:
-        src_ids = tokenizer_src.encode(item['translation'][config['lang_src']])
-        tgt_ids = tokenizer_tgt.encode(item['translation'][config['lang_tgt']])
-        src_max_len = max(src_max_len, len(src_ids))
-        tgt_max_len = max(tgt_max_len, len(tgt_ids))
-    print(f'Max Length of Source and Target: {src_max_len}, {tgt_max_len}')
+    src_max_len = max(len(tokenizer_src.encode(item["translation"][config["lang_src"]]).ids) for item in ds_raw)
+    tgt_max_len = max(len(tokenizer_tgt.encode(item["translation"][config["lang_tgt"]]).ids) for item in ds_raw)
+    print(f"Max Source Length: {src_max_len}")
+    print(f"Max Target Length: {tgt_max_len}")
+    required_seq_len = max(src_max_len + 2, tgt_max_len + 1)
+    if config["seq_len"] < required_seq_len:
+        raise ValueError(f"seq_len must be at least {required_seq_len}, got {config['seq_len']}")
 
     train_dataloader = DataLoader(train_ds, batch_size=config['batch_size'], shuffle=True)
     val_dataloader = DataLoader(val_ds, batch_size=1, shuffle=False)
