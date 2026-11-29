@@ -2,14 +2,15 @@ from pathlib import Path
 
 def get_config():
     return {
-        'batch_size': 8, # For 32-B, Processing Epoch: 0: 0% 0/910 [00:01, loss=9.975]
+        'batch_size': 8, 
+          # For 32-B, Processing Epoch: 0: 0% 0/910 [00:01, loss=9.975]
           # CUDA out of memory.
           # Tried to allocate 908.00 MiB.
 
           # GPU total capacity: 14.56 GiB
           # Free: 757.81 MiB
           # PyTorch allocated: 13.62 GiB
-        'num_epochs': 3,
+        'num_epochs': 25,
         'learning_rate': 1e-4,
         'seq_len': 350,
         'd_model': 512,
