@@ -15,6 +15,18 @@ def casual_mask(size):
     # [True True False]
     return mask == 0
 
+# A PyTorch Dataset is an object that knows how to retrieve one training example and return it in the format your model needs.
+# Why create a Dataset class instead of using Pandas directly?
+# Because your model needs more than a row of raw text.
+
+# Your BilingualDataset knows:
+# - Where the original translation pair is.
+# - Which tokenizer to use for each language.
+# - How to convert text into token IDs.
+# - How to add special tokens.
+# - How much padding is needed.
+# - How to construct attention masks.
+# - How to create the decoder input and target label.
 class BilingualDataset(Dataset):
     def __init__(self, dataset, tokenizer_src, tokenizer_tgt, lang_src, lang_tgt, seq_len):
         self.dataset = dataset
@@ -24,9 +36,13 @@ class BilingualDataset(Dataset):
         self.lang_tgt = lang_tgt
         self.seq_len = seq_len
 
-        self.sos_token = torch.tensor([self.tokenizer_src.token_to_id(['<SOS>'])], dtype=torch.int64)
-        self.eos_token = torch.tensor([self.tokenizer_src.token_to_id(['<EOS>'])], dtype=torch.int64)
-        self.pad_token = torch.tensor([self.tokenizer_src.token_to_id(['<PAD>'])], dtype=torch.int64)
+        self.src_sos = self.tokenizer_src.token_to_id('<SOS>')
+        self.src_eos = self.tokenizer_src.token_to_id('<EOS>')
+        self.src_pad = self.tokenizer_src.token_to_id('<PAD>')
+
+        self.tgt_sos = self.tokenizer_tgt.token_to_id('<SOS>')
+        self.tgt_eos = self.tokenizer_tgt.token_to_id('<EOS>')
+        self.tgt_pad = self.tokenizer_tgt.token_to_id('<PAD>')
 
     def __len__(self):
         return len(self.dataset)
@@ -44,21 +60,28 @@ class BilingualDataset(Dataset):
         if enc_pads < 0 or dec_pads < 0:
             raise ValueError('Sentence is too long...')
 
+        # Encoder input: <SOS> I love machine learning <EOS> <PAD> <PAD>
+        # Decoder input: <SOS> J'aime l'apprentissage automatique <PAD>
+        # Label: J'aime l'apprentissage automatique <EOS> <PAD>
+
+        # SOS + SourceTokens + EOS + Padding
         encoder_input = torch.cat([
-            self.sos_token, 
+            self.src_sos, 
             enc_input_tokens, 
-            self.eos_token, 
-            torch.tensor([self.pad_token] * enc_pads, dtype=torch.int64)
+            self.src_eos, 
+            torch.full((enc_pads,), self.src_pad, dtype=torch.int64)
         ])
+        # SOS + TargetTokens + Padding
         decoder_input = torch.cat([
-            self.sos_token, 
+            self.tgt_sos, 
             dec_input_tokens, 
-            torch.tensor([self.pad_token] * dec_pads, dtype=torch.int64)
+            torch.full((dec_pads,), self.tgt_pad, dtype=torch.int64)
         ])
+        # TargetTokens + EOS + Padding
         label = torch.cat([
             dec_input_tokens, 
-            self.eos_token, 
-            torch.tensor([self.pad_token] * dec_pads, dtype=torch.int64)
+            self.tgt_eos, 
+            torch.full((dec_pads,), self.tgt_pad, dtype=torch.int64)
         ])
 
         assert encoder_input.size(0) == self.seq_len
@@ -68,9 +91,37 @@ class BilingualDataset(Dataset):
         return {
             "encoder_input": encoder_input, # (seq_len)
             "decoder_input": decoder_input, # (seq_len)
-            "encoder_mask": (encoder_input != self.pad_token).unsqueeze(0).unsqueeze(0).int(), # (1, 1, seq_len)
-            "decoder_mask": (decoder_input != self.pad_token).unsqueeze(0).unsqueeze(0).int() & casual_mask(decoder_input.size(0)), # (1, seq_len) & (1, seq_len, seq_len)
+            "encoder_mask": (encoder_input != self.src_pad).unsqueeze(0).unsqueeze(0).int(), # (1, 1, seq_len)
+            "decoder_mask": (decoder_input != self.tgt_pad).unsqueeze(0).unsqueeze(0).int() & casual_mask(decoder_input.size(0)), # (1, seq_len) & (1, seq_len, seq_len)
             "label": label,
             "src_text": src_text,
             "tgt_text": tgt_text,
         }
+
+"""
+train_ds[0]
+    |
+    v
+__getitem__(0)
+    |
+    v
+Get translation pair at index 0
+    |
+    v
+Extract English and French/Italian text
+    |
+    v
+Tokenize both sentences
+    |
+    v
+Add SOS / EOS / PAD
+    |
+    v
+Construct attention masks
+    |
+    v
+Construct decoder input and label
+    |
+    v
+Return one dictionary
+"""
