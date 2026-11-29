@@ -43,16 +43,16 @@ class PositionalEncoding(nn.Module):
         return self.dropout(x)
 
 class LayerNormalization(nn.Module):
-    def __init__(self, eps: float = -1e6) -> None:
+    def __init__(self, d_model: int, eps: float = 1e-6) -> None:
         super().__init__()
         self.eps = eps
-        self.alpha = nn.Parameter(torch.ones(1)) # Multiplied
-        self.beta = nn.Parameter(torch.zeros(1)) # Addes
+        self.alpha = nn.Parameter(torch.ones(d_model)) # Multiplied
+        self.bias = nn.Parameter(torch.zeros(d_model)) # Addes
 
     def forward(self, x):
-        mean = x.mean(dim=-1, keepdim=True)
-        std = x.std(dim=-1, keepdim=True)
-        return self.alpha(x - mean) / (std + self.eps) + self.bias
+        mean = torch.mean(x, dim=-1, keepdim=True)
+        var = torch.var(x, dim=-1, keepdim=True, correction=0)
+        return self.alpha(x - mean) / torch.sqrt(var + self.eps) + self.bias
 
 # 3.3 Model Architecture
 class FeedForwardNetwork(nn.Module):
@@ -112,19 +112,20 @@ class MultiHeadAttention(nn.Module):
         return self.w_o(x)
 
 class ResidualConnection(nn.Module):
-    def __init__(self, dropout: float) -> None:
+    def __init__(self, d_model: int, dropout: float) -> None:
         super().__init__()
         self.dropout = nn.Dropout(dropout)
-        self.norm = LayerNormalization()
+        self.norm = LayerNormalization(d_model)
     def forward(self, x, sublayer):
         return x + self.dropout(sublayer(self.norm(x)))
 
 # 3.1 Model Architecture
 class EncoderBlock(nn.Module):
-    def __init__(self, self_attention_block: MultiHeadAttention, ffn_block: FeedForwardNetwork, dropout: float) -> None:
+    def __init__(self, self_attention_block: MultiHeadAttention, ffn_block: FeedForwardNetwork, d_model: int, dropout: float) -> None:
+        super().__init__()
         self.self_attention_block = self_attention_block
         self.ffn_block = ffn_block
-        self.residual_connections = nn.ModuleList([ResidualConnection(dropout) for _ in range(2)])
+        self.residual_connections = nn.ModuleList([ResidualConnection(d_model, dropout) for _ in range(2)])
     def forward(self, x, enc_mask):
         x = self.residual_connections[0](x, lambda x: self.self_attention_block(x, x, x, enc_mask))
         x = self.residual_connections[1](x, self.ffn_block)
@@ -132,10 +133,10 @@ class EncoderBlock(nn.Module):
 
 # 3.1 Model Architecture
 class EncoderStack(nn.Module):
-    def __init__(self, layers: nn.ModuleList) -> None:
+    def __init__(self, d_model: int, layers: nn.ModuleList) -> None:
         super().__init__()
         self.layers = layers
-        self.norm = LayerNormalization()
+        self.norm = LayerNormalization(d_model)
     def forward(self, x, enc_mask):
         for layer in self.layers:
             x = layer(x, enc_mask)
@@ -143,11 +144,12 @@ class EncoderStack(nn.Module):
 
 # 3.1 Model Architecture
 class DecoderBlock(nn.Module):
-    def __init__(self, self_attention_block: MultiHeadAttention, cross_attention_block: MultiHeadAttention, ffn_block: FeedForwardNetwork, dropout: float) -> None:
+    def __init__(self, self_attention_block: MultiHeadAttention, cross_attention_block: MultiHeadAttention, ffn_block: FeedForwardNetwork, d_model: int, dropout: float) -> None:
+        super().__init__()
         self.self_attention_block = self_attention_block
         self.cross_attention_block = cross_attention_block
         self.ffn_block = ffn_block
-        self.residual_connections = nn.ModuleList([ResidualConnection(dropout) for _ in range(3)])
+        self.residual_connections = nn.ModuleList([ResidualConnection(d_model, dropout) for _ in range(3)])
     def forward(self, x, encoder_output, enc_mask, dec_mask):
         x = self.residual_connections[0](x, lambda x: self.self_attention_block(x, x, x, dec_mask))
         # query -> decoder_state && key, value -> encoder_states
@@ -160,10 +162,10 @@ class DecoderBlock(nn.Module):
 
 # 3.1 Model Architecture
 class DecoderStack(nn.Module):
-    def __init__(self, layers: nn.ModuleList) -> None:
+    def __init__(self, d_model: int, layers: nn.ModuleList) -> None:
         super().__init__()
         self.layers = layers
-        self.norm = LayerNormalization()
+        self.norm = LayerNormalization(d_model)
     def forward(self, x, encoder_output, enc_mask, dec_mask):
         for layer in self.layers:
             x = layer(x, encoder_output, enc_mask, dec_mask)
@@ -197,7 +199,7 @@ class Transformer(nn.Module):
     def decode_starter(self, encoder_output, enc_mask, dec, dec_mask):
         dec = self.dec_embed(dec)
         dec = self.dec_pos(dec)
-        return self.decoder(encoder_output, enc_mask, dec, dec_mask)
+        return self.decoder(dec, encoder_output, enc_mask, dec_mask)
     def project(self, x):
         return self.projection_layer(x)
 
@@ -215,7 +217,7 @@ def build_transformer(enc_vocab_size: int, dec_vocab_size: int, enc_seq_len: int
     for _ in range(n_layers):
         encoder_self_attention_block = MultiHeadAttention(d_model, h, dropout)
         feed_forward_block = FeedForwardNetwork(d_model, d_ff, dropout)
-        encoder_block = EncoderBlock(encoder_self_attention_block, feed_forward_block, dropout)
+        encoder_block = EncoderBlock(encoder_self_attention_block, feed_forward_block, d_model, dropout)
         encoder_blocks.append(encoder_block)
     
     # Creating Decoder Blocks
@@ -224,12 +226,12 @@ def build_transformer(enc_vocab_size: int, dec_vocab_size: int, enc_seq_len: int
         decoder_self_attention_block = MultiHeadAttention(d_model, h, dropout)
         decoder_cross_attention_block = MultiHeadAttention(d_model, h, dropout)
         feed_forward_block = FeedForwardNetwork(d_model, d_ff, dropout)
-        decoder_block = DecoderBlock(decoder_self_attention_block, decoder_cross_attention_block, feed_forward_block, dropout)
+        decoder_block = DecoderBlock(decoder_self_attention_block, decoder_cross_attention_block, feed_forward_block, d_model, dropout)
         decoder_blocks.append(decoder_block)
 
     # Creating the Encoder and Decoder Stacks
-    encoder = EncoderStack(nn.ModuleList(encoder_blocks))
-    decoder = DecoderStack(nn.ModuleLsit(decoder_blocks))
+    encoder = EncoderStack(d_model, nn.ModuleList(encoder_blocks))
+    decoder = DecoderStack(d_model, nn.ModuleList(decoder_blocks))
 
     # Creating the Projection Layer
     projection_layer = ProjectionLayer(d_model, dec_vocab_size)
